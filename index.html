@@ -310,7 +310,7 @@ tr.sel td{background:#fff7e0}
   <div class="card" id="r-allcard">
     <h3 style="margin-top:0">全品番のロットごとの不良率 <span class="muted" id="r-allinfo"></span></h3>
     <div class="filters">
-      <select id="r-allsort"><option value="hin">品番・ロット順</option><option value="rate">不良率の高い順</option><option value="lot">ロットの新しい順</option></select>
+      <select id="r-allsort"><option value="hin">品番順</option><option value="rate">不良率の高い順</option><option value="lot">鋳造日の新しい順</option></select>
       <label class="switch muted"><input type="checkbox" id="r-allnos"> 生産数が未入力のロットも出す</label>
     </div>
     <div class="tblwrap"><table id="r-alllots"></table></div>
@@ -1252,10 +1252,10 @@ function renderAllLots(rows, kb, mon){ // 不良率一覧ページ：選んだ�
   list.forEach(function(r){ if (r.seisan) { s += r.seisan; f += r.furyo; } });
   $("r-allinfo").textContent = mon + "　" + list.length + "ロット　生産数 " + num(s) + "　不良 " + num(f) + "　不良率 " + pct(f, s) + (VIEW ? "" : "（生産数を押すと直せます）");
   var mx = Math.max.apply(null, list.map(function(r){ return Math.max(rt(r), 0); }).concat([0.0001]));
-  $("r-alllots").innerHTML = '<tr><th>品番</th><th>区分</th><th>ロット</th><th>鋳造日</th><th class="r">生産数</th><th class="r">不良数</th><th class="r">不良率</th><th style="min-width:140px"></th></tr>' +
+  $("r-alllots").innerHTML = '<tr><th>品番</th><th>鋳造日</th><th class="r">生産数</th><th class="r">不良数</th><th class="r">不良率</th><th style="min-width:140px"></th></tr>' +
     (list.length ? list.map(function(r){ var x = Math.max(rt(r), 0);
-      return "<tr><td>" + esc(r.hinban) + "</td><td>" + esc(kubunOf(r.hinban)) + "</td><td>" + esc(r.lot) + "</td><td>" + esc(r.date || "") + '</td><td class="r' + (VIEW ? "" : ' click" style="cursor:pointer;text-decoration:underline dotted') + '" data-id="' + esc(r.id) + '">' + (r.seisan ? num(r.seisan) : '<span class="tag wait">未入力</span>') + '</td><td class="r">' + r.furyo + '</td><td class="r"><b>' + (r.seisan ? pct(r.furyo, r.seisan) : "―") + '</b></td><td><span class="bar rt" style="width:' + (x / mx * 140) + 'px"></span></td></tr>'; }).join("")
-      : '<tr><td colspan="8" class="muted">この月度のロットはありません</td></tr>');
+      return "<tr><td>" + esc(r.hinban) + "</td><td>" + esc(r.date || "") + '</td><td class="r' + (VIEW ? "" : ' click" style="cursor:pointer;text-decoration:underline dotted') + '" data-id="' + esc(r.id) + '">' + (r.seisan ? num(r.seisan) : '<span class="tag wait">未入力</span>') + '</td><td class="r">' + r.furyo + '</td><td class="r"><b>' + (r.seisan ? pct(r.furyo, r.seisan) : "―") + '</b></td><td><span class="bar rt" style="width:' + (x / mx * 140) + 'px"></span></td></tr>'; }).join("")
+      : '<tr><td colspan="6" class="muted">この月度のロットはありません</td></tr>');
   if (!VIEW) $("r-alllots").querySelectorAll("td.click").forEach(function(td){ td.onclick = function(){ editSeisan(td.dataset.id); }; });
 }
 ["r-kubun","r-month","r-all","r-allsort","r-allnos"].forEach(function(id){ $(id).onchange = renderRate; });
