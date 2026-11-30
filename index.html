@@ -307,6 +307,14 @@ tr.sel td{background:#fff7e0}
     <div class="muted" id="r-info"></div>
     <div class="tblwrap"><table id="r-lots"></table></div>
   </div>
+  <div class="card hidden" id="r-allcard">
+    <h3 style="margin-top:0">全品番のロットごとの不良率 <span class="muted" id="r-allinfo"></span></h3>
+    <div class="filters">
+      <select id="r-allsort"><option value="hin">品番・ロット順</option><option value="rate">不良率の高い順</option><option value="lot">ロットの新しい順</option></select>
+      <label class="switch muted"><input type="checkbox" id="r-allnos"> 生産数が未入力のロットも出す</label>
+    </div>
+    <div class="tblwrap"><table id="r-alllots"></table></div>
+  </div>
 </section>
 
 <!-- ============================ 見逃し・過剰検査（加工畑不良確認） ============================ -->
@@ -469,7 +477,8 @@ tr.sel td{background:#fff7e0}
     <div class="setrow"><span class="l">状態</span><span id="sy-info" class="muted"></span></div>
     <div class="setrow"><button class="big sub" id="btnSync">今すぐ同期</button>
       <button class="big sub" id="btnFull">全部読み直す</button>
-      <a class="muted" id="viewLink" href="?view">閲覧用URL（?view）</a></div>
+      <a class="muted" id="viewLink" href="?view">閲覧用URL（?view）</a>
+      <a class="muted" id="ritsuLink" href="?ritsu">不良率一覧ページ（?ritsu）</a></div>
     <div class="setrow"><span class="l">版</span><span class="muted" id="ver"></span></div>
   </div>
 </section>
@@ -480,10 +489,11 @@ tr.sel td{background:#fff7e0}
 <script>
 (function(){
 "use strict";
-var APP_VER = "kakoubata-v10";
+var APP_VER = "kakoubata-v11";
 var CFG = window.APP_CONFIG || {};
 var PHOTOS = window.BUI_PHOTOS || {};
-var VIEW = /[?&]view\b/.test(location.search);
+var RITSU = /[?&]ritsu\b/.test(location.search); // 不良率一覧（見るだけのページ）
+var VIEW = RITSU || /[?&]view\b/.test(location.search);
 var START = Number(CFG.monthStartDay) || 21;
 var PREF = { user: "kb_user", kb: "kb_keyboard" };
 var MEN = ["加工面", "素材面"], JOTAI = ["未加工", "半ペタ", "完成"];
@@ -1223,8 +1233,31 @@ function renderRate(){
       return "<tr><td>" + esc(r.lot) + "</td><td>" + esc(r.date || "") + '</td><td class="r click" data-id="' + esc(r.id) + '" style="cursor:pointer;text-decoration:underline dotted">' + (r.seisan == null ? '<span class="tag wait">未入力</span>' : num(r.seisan)) + '</td><td class="r">' + r.furyo + '</td><td class="r muted">' + (r.app || "") + '</td><td class="r"><b>' + (r.seisan ? pct(r.furyo, r.seisan) : "―") + '</b></td><td><span class="bar rt" style="width:' + (x / mx2 * 140) + 'px"></span></td></tr>'; }).join("")
       : '<tr><td colspan="7" class="muted">ロットがありません（「全部のロットを表示」で過去も見られます）</td></tr>') : "";
   $("r-lots").querySelectorAll("td.click").forEach(function(td){ td.onclick = function(){ editSeisan(td.dataset.id); }; });
+  if (RITSU) renderAllLots(rows, kb, mon);
 }
-["r-kubun","r-month","r-all"].forEach(function(id){ $(id).onchange = renderRate; });
+function renderAllLots(rows, kb, mon){ // 不良率一覧ページ：選んだ月度の全品番・全ロット
+  var nos = $("r-allnos").checked, srt = $("r-allsort").value;
+  var list = Object.keys(rows).map(function(k){ return rows[k]; }).filter(function(r){
+    if (r.month !== mon || r.lot === "不明") return false;
+    if (kb && kubunOf(r.hinban) !== kb) return false;
+    return nos || r.seisan;
+  });
+  var rt = function(r){ return r.seisan ? r.furyo / r.seisan : -1; };
+  list.sort(function(a, b){
+    if (srt === "rate") return rt(b) - rt(a);
+    if (srt === "lot") return a.lot < b.lot ? 1 : a.lot > b.lot ? -1 : (a.hinban < b.hinban ? -1 : 1);
+    return a.hinban < b.hinban ? -1 : a.hinban > b.hinban ? 1 : (a.lot < b.lot ? -1 : 1);
+  });
+  var s = 0, f = 0;
+  list.forEach(function(r){ if (r.seisan) { s += r.seisan; f += r.furyo; } });
+  $("r-allinfo").textContent = mon + "　" + list.length + "ロット　生産数 " + num(s) + "　不良 " + num(f) + "　不良率 " + pct(f, s);
+  var mx = Math.max.apply(null, list.map(function(r){ return Math.max(rt(r), 0); }).concat([0.0001]));
+  $("r-alllots").innerHTML = '<tr><th>品番</th><th>区分</th><th>ロット</th><th>鋳造日</th><th class="r">生産数</th><th class="r">不良数</th><th class="r">不良率</th><th style="min-width:140px"></th></tr>' +
+    (list.length ? list.map(function(r){ var x = Math.max(rt(r), 0);
+      return "<tr><td>" + esc(r.hinban) + "</td><td>" + esc(kubunOf(r.hinban)) + "</td><td>" + esc(r.lot) + "</td><td>" + esc(r.date || "") + '</td><td class="r">' + (r.seisan ? num(r.seisan) : '<span class="tag wait">未入力</span>') + '</td><td class="r">' + r.furyo + '</td><td class="r"><b>' + (r.seisan ? pct(r.furyo, r.seisan) : "―") + '</b></td><td><span class="bar rt" style="width:' + (x / mx * 140) + 'px"></span></td></tr>'; }).join("")
+      : '<tr><td colspan="8" class="muted">この月度のロットはありません</td></tr>');
+}
+["r-kubun","r-month","r-all","r-allsort","r-allnos"].forEach(function(id){ $(id).onchange = renderRate; });
 
 // ---------------------------------------------------------------- 一覧・確認
 function renderList(){
@@ -1733,7 +1766,7 @@ var KUBUN_K = ["鋳造課：見逃し品", "加工課：過剰検査によるOK�
 // 2026年10月の紙の記録（はじめて開いたときに1回だけ入れる。IDが決まっているので何台で入れても1件になる）
 var CHK_SEED = [{"id":"k2610c01","kubun":"鋳造課：見逃し品","date":"2026/10/01","hinban":"RD2287B-H","qty":1,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c02","kubun":"鋳造課：見逃し品","date":"2026/10/01","hinban":"RD2287B-H","qty":1,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c03","kubun":"鋳造課：見逃し品","date":"2026/10/01","hinban":"RD2364A-H","qty":7,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c04","kubun":"鋳造課：見逃し品","date":"2026/10/01","hinban":"RD2287B-H","qty":7,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c05","kubun":"鋳造課：見逃し品","date":"2026/10/02","hinban":"RD2364A-H","qty":0,"many":true,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c06","kubun":"鋳造課：見逃し品","date":"2026/10/02","hinban":"RD2364A-H","qty":1,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c07","kubun":"鋳造課：見逃し品","date":"2026/10/05","hinban":"RD2287B-H","qty":0,"many":true,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c08","kubun":"鋳造課：見逃し品","date":"2026/10/05","hinban":"RD2287B-H","qty":2,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c09","kubun":"鋳造課：見逃し品","date":"2026/10/05","hinban":"RD2287B-H","qty":7,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c10","kubun":"鋳造課：見逃し品","date":"2026/10/06","hinban":"RD2287B-H","qty":9,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c11","kubun":"鋳造課：見逃し品","date":"2026/10/07","hinban":"RD2364A-H","qty":0,"many":true,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c12","kubun":"鋳造課：見逃し品","date":"2026/10/08","hinban":"RD2287B-H","qty":3,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c13","kubun":"鋳造課：見逃し品","date":"2026/10/08","hinban":"RD2364A-H","qty":0,"many":true,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c14","kubun":"鋳造課：見逃し品","date":"2026/10/09","hinban":"RD2364A-H","qty":1,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c15","kubun":"鋳造課：見逃し品","date":"2026/10/09","hinban":"RD2287B-H","qty":1,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c16","kubun":"鋳造課：見逃し品","date":"2026/10/12","hinban":"RD2287B-H","qty":0,"many":true,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c17","kubun":"鋳造課：見逃し品","date":"2026/10/13","hinban":"RD2287B-H","qty":8,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c18","kubun":"鋳造課：見逃し品","date":"2026/10/13","hinban":"RD2364A-H","qty":0,"many":true,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c19","kubun":"鋳造課：見逃し品","date":"2026/10/14","hinban":"RD2287B-H","qty":9,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c20","kubun":"鋳造課：見逃し品","date":"2026/10/14","hinban":"RD2364A-H","qty":0,"many":true,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c21","kubun":"鋳造課：見逃し品","date":"2026/10/15","hinban":"RD2364A-H","qty":7,"many":false,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610c22","kubun":"鋳造課：見逃し品","date":"2026/10/15","hinban":"RD2364A-H","qty":0,"many":true,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610c23","kubun":"鋳造課：見逃し品","date":"2026/10/16","hinban":"RD2287B-H","qty":4,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c24","kubun":"鋳造課：見逃し品","date":"2026/10/16","hinban":"RD2364A-H","qty":0,"many":true,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c25","kubun":"鋳造課：見逃し品","date":"2026/10/19","hinban":"RD2287B-H","qty":1,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c26","kubun":"鋳造課：見逃し品","date":"2026/10/19","hinban":"RD2364A-H","qty":0,"many":true,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c27","kubun":"鋳造課：見逃し品","date":"2026/10/19","hinban":"RD2287B-H","qty":6,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c28","kubun":"鋳造課：見逃し品","date":"2026/10/20","hinban":"RD2287B-H","qty":0,"many":true,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610c29","kubun":"鋳造課：見逃し品","date":"2026/10/20","hinban":"RD2287B-H","qty":6,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c30","kubun":"鋳造課：見逃し品","date":"2026/10/21","hinban":"RD2364A-H","qty":0,"many":true,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610c31","kubun":"鋳造課：見逃し品","date":"2026/10/21","hinban":"RD2287B-H","qty":9,"many":false,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610c32","kubun":"鋳造課：見逃し品","date":"2026/10/22","hinban":"RD2364A-H","qty":0,"many":true,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610c33","kubun":"鋳造課：見逃し品","date":"2026/10/22","hinban":"RD2287B-H","qty":2,"many":false,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610c34","kubun":"鋳造課：見逃し品","date":"2026/10/26","hinban":"RD2287B-H","qty":5,"many":false,"worker":"フェル","kyoiku":true,"biko":"記入日 10/23〜26"},{"id":"k2610c35","kubun":"鋳造課：見逃し品","date":"2026/10/26","hinban":"RD2364A-H","qty":0,"many":true,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610k01","kubun":"加工課：過剰検査によるOK品","date":"2026/10/01","hinban":"RD2287B-H","qty":1,"many":false,"worker":"ウィスヌ","kyoiku":true,"biko":""},{"id":"k2610k02","kubun":"加工課：過剰検査によるOK品","date":"2026/10/02","hinban":"RD2245B-R","qty":2,"many":false,"worker":"トリヴァ","kyoiku":true,"biko":""},{"id":"k2610k03","kubun":"加工課：過剰検査によるOK品","date":"2026/10/02","hinban":"RD2364A-H","qty":1,"many":false,"worker":"ディア","kyoiku":true,"biko":""},{"id":"k2610k04","kubun":"加工課：過剰検査によるOK品","date":"2026/10/05","hinban":"VA4","qty":1,"many":false,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610k05","kubun":"加工課：過剰検査によるOK品","date":"2026/10/05","hinban":"RD2364A-H","qty":1,"many":false,"worker":"ミカ","kyoiku":true,"biko":""},{"id":"k2610k06","kubun":"加工課：過剰検査によるOK品","date":"2026/10/05","hinban":"RD2364A-R","qty":1,"many":false,"worker":"プトラ","kyoiku":true,"biko":""},{"id":"k2610k07","kubun":"加工課：過剰検査によるOK品","date":"2026/10/06","hinban":"RD2245B-R","qty":1,"many":false,"worker":"トリヴァ","kyoiku":true,"biko":""},{"id":"k2610k08","kubun":"加工課：過剰検査によるOK品","date":"2026/10/07","hinban":"VA4","qty":1,"many":false,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610k09","kubun":"加工課：過剰検査によるOK品","date":"2026/10/07","hinban":"RD2379B-R","qty":1,"many":false,"worker":"プトラ","kyoiku":true,"biko":""},{"id":"k2610k10","kubun":"加工課：過剰検査によるOK品","date":"2026/10/08","hinban":"RD4029A-R1","qty":4,"many":false,"worker":"プトラ","kyoiku":false,"biko":""},{"id":"k2610k11","kubun":"加工課：過剰検査によるOK品","date":"2026/10/08","hinban":"RD2245B-R","qty":2,"many":false,"worker":"トリヴァ","kyoiku":true,"biko":""},{"id":"k2610k12","kubun":"加工課：過剰検査によるOK品","date":"2026/10/08","hinban":"RD2364A-H","qty":1,"many":false,"worker":"ディア","kyoiku":true,"biko":""},{"id":"k2610k13","kubun":"加工課：過剰検査によるOK品","date":"2026/10/09","hinban":"RD2364A-R","qty":2,"many":false,"worker":"ヘリー","kyoiku":true,"biko":""},{"id":"k2610k14","kubun":"加工課：過剰検査によるOK品","date":"2026/10/09","hinban":"RD2364A-H","qty":1,"many":false,"worker":"ディア","kyoiku":true,"biko":""},{"id":"k2610k15","kubun":"加工課：過剰検査によるOK品","date":"2026/10/15","hinban":"RD2364A-H","qty":1,"many":false,"worker":"ディア","kyoiku":true,"biko":""},{"id":"k2610k16","kubun":"加工課：過剰検査によるOK品","date":"2026/10/15","hinban":"","qty":1,"many":false,"worker":"ミカ","kyoiku":true,"biko":""},{"id":"k2610k17","kubun":"加工課：過剰検査によるOK品","date":"2026/10/20","hinban":"RD2364A-H","qty":2,"many":false,"worker":"ディア","kyoiku":true,"biko":""},{"id":"k2610k18","kubun":"加工課：過剰検査によるOK品","date":"2026/10/21","hinban":"RD2364A-H","qty":1,"many":false,"worker":"ミカ","kyoiku":true,"biko":""},{"id":"k2610k19","kubun":"加工課：過剰検査によるOK品","date":"2026/10/21","hinban":"RD2364A-R","qty":1,"many":false,"worker":"ヘリー","kyoiku":true,"biko":""},{"id":"k2610k20","kubun":"加工課：過剰検査によるOK品","date":"2026/10/22","hinban":"RD2364A-H","qty":1,"many":false,"worker":"ヘリー","kyoiku":true,"biko":""}];
 function seedChks(){
-  if (DB.chkSeeded) return;
+  if (DB.chkSeeded || VIEW) return; // 閲覧用・不良率一覧ではサーバーから受け取るだけ
   CHK_SEED.forEach(function(k){
     if (DB.chks[k.id]) return;
     DB.chks[k.id] = Object.assign({}, k, {user: "紙から", createdAt: "2026-10-27T00:00:00.000Z", updatedAt: "2026-10-27T00:00:00.000Z", deleted: false});
@@ -1922,6 +1955,14 @@ idbOpen().then(function(){ return idbGet("db"); }).then(function(saved){
     document.querySelectorAll(".noview").forEach(function(el){ el.classList.add("hidden"); });
     $("viewbanner").classList.remove("hidden");
     $("viewLink").classList.add("hidden");
+    $("ritsuLink").classList.add("hidden");
+  }
+  if (RITSU) {
+    $("tabs").classList.add("hidden");
+    document.querySelector(".htitle").textContent = "加工畑 素材不良率一覧";
+    document.title = "加工畑 素材不良率一覧";
+    $("viewbanner").textContent = "見るだけのページです。生産数は造型日報から毎日自動で入ります（開いている間は1分ごとに最新に更新）";
+    $("r-allcard").classList.remove("hidden");
   }
   $("loading").classList.add("hidden"); $("main").classList.remove("hidden");
   applyKeyboardMode();
