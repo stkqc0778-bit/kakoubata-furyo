@@ -123,10 +123,6 @@ tr.sel td{background:#fff7e0}
 .bar{height:12px;border-radius:3px;display:inline-block;vertical-align:middle}
 .bar.so{background:var(--so)}.bar.ka{background:var(--ka)}.bar.rt{background:#7a4fb0}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.spark{display:inline-flex;align-items:flex-end;gap:2px;height:24px;vertical-align:middle}
-.spark i{display:block;width:5px;background:#2b5f8a;border-radius:2px;opacity:.8}
-.up{color:#b3541e;font-weight:700}.down{color:#1f6f43;font-weight:700}
-#tr-chart svg text{font-size:11px;fill:#555}
 .grid2>div{min-width:0}
 
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:12px 20px;border-radius:10px;z-index:100;font-size:17px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
@@ -171,7 +167,6 @@ tr.sel td{background:#fff7e0}
     <button data-tab="chk" class="noview2">見逃し・過剰検査</button>
     <button data-tab="list">一覧・確認</button>
     <button data-tab="sum">集計</button>
-    <button data-tab="trend">傾向分析</button>
     <button data-tab="set">設定</button>
   </nav>
 </header>
@@ -284,7 +279,7 @@ tr.sel td{background:#fff7e0}
 
 <!-- ============================ 生産数・不良率 ============================ -->
 <section id="tab-rate" class="hidden">
-  <div class="card noview">
+  <div class="card noview hidden" style="display:none"><!-- v12: 生産数は造型日報から自動入力のため入力欄を非表示 -->
     <h2>生産数（造型数）の入力</h2>
     <div class="form">
       <label for="p-hinban">品番</label>
@@ -311,6 +306,14 @@ tr.sel td{background:#fff7e0}
     </div>
     <div class="muted" id="r-info"></div>
     <div class="tblwrap"><table id="r-lots"></table></div>
+  </div>
+  <div class="card" id="r-allcard">
+    <h3 style="margin-top:0">全品番のロットごとの不良率 <span class="muted" id="r-allinfo"></span></h3>
+    <div class="filters">
+      <select id="r-allsort"><option value="hin">品番順</option><option value="rate">不良率の高い順</option><option value="lot">鋳造日の新しい順</option></select>
+      <label class="switch muted"><input type="checkbox" id="r-allnos"> 生産数が未入力のロットも出す</label>
+    </div>
+    <div class="tblwrap"><table id="r-alllots"></table></div>
   </div>
 </section>
 
@@ -441,31 +444,6 @@ tr.sel td{background:#fff7e0}
   </div>
 </section>
 
-<!-- ============================ 傾向分析 ============================ -->
-<section id="tab-trend" class="hidden">
-  <div class="card">
-    <h2>傾向分析</h2>
-    <h3>品番（複数選べます。選ばなければ全品番）</h3>
-    <div class="chips hin" id="tr-hin"></div>
-    <h3>期間</h3>
-    <div class="chips" id="tr-quick"></div>
-    <div class="filters" id="tr-rangebox" style="margin-top:8px">
-      <input type="text" id="tr-from" placeholder="開始 2026/04/21" style="width:140px">〜<input type="text" id="tr-to" placeholder="終了 2026/10/20" style="width:140px">
-      <button class="sbtn" id="tr-apply" type="button">この期間で見る</button>
-    </div>
-    <p class="muted" id="tr-range" style="margin:8px 0"></p>
-    <div class="kpis" id="tr-kpis"></div>
-    <h3>月度ごとの推移（棒＝不良数、線＝素材不良率）</h3>
-    <div id="tr-chart"></div>
-    <div class="tblwrap"><table id="tr-months"></table></div>
-    <h3>不良内容の傾向（期間内の多い順）</h3>
-    <div class="tblwrap"><table id="tr-naiyo"></table></div>
-    <h3>部位の傾向（期間内の多い順）</h3>
-    <div class="tblwrap"><table id="tr-bui"></table></div>
-    <p class="muted" style="margin-top:10px">「前の期間」は、同じ日数だけ前の期間です。「月度ごとの推移」は、棒が月度ごとの不良数です。</p>
-  </div>
-</section>
-
 <!-- ============================ 設定 ============================ -->
 <section id="tab-set" class="hidden">
   <div class="card">
@@ -499,7 +477,8 @@ tr.sel td{background:#fff7e0}
     <div class="setrow"><span class="l">状態</span><span id="sy-info" class="muted"></span></div>
     <div class="setrow"><button class="big sub" id="btnSync">今すぐ同期</button>
       <button class="big sub" id="btnFull">全部読み直す</button>
-      <a class="muted" id="viewLink" href="?view">閲覧用URL（?view）</a></div>
+      <a class="muted" id="viewLink" href="?view">閲覧用URL（?view）</a>
+      <a class="muted" id="ritsuLink" href="?ritsu">不良率一覧ページ（?ritsu）</a></div>
     <div class="setrow"><span class="l">版</span><span class="muted" id="ver"></span></div>
   </div>
 </section>
@@ -510,10 +489,11 @@ tr.sel td{background:#fff7e0}
 <script>
 (function(){
 "use strict";
-var APP_VER = "kakoubata-v10";
+var APP_VER = "kakoubata-v12";
 var CFG = window.APP_CONFIG || {};
 var PHOTOS = window.BUI_PHOTOS || {};
-var VIEW = /[?&]view\b/.test(location.search);
+var RITSU = /[?&]ritsu\b/.test(location.search); // 不良率一覧（見るだけのページ）
+var VIEW = RITSU || /[?&]view\b/.test(location.search);
 var START = Number(CFG.monthStartDay) || 21;
 var PREF = { user: "kb_user", kb: "kb_keyboard" };
 var MEN = ["加工面", "素材面"], JOTAI = ["未加工", "半ペタ", "完成"];
@@ -683,7 +663,7 @@ var curTab = VIEW ? "rate" : "input";
 function showTab(t){
   curTab = t;
   document.querySelectorAll("#tabs button").forEach(function(b){ b.classList.toggle("on", b.dataset.tab === t); });
-  ["input","rate","chk","list","sum","trend","set"].forEach(function(n){ $("tab-" + n).classList.toggle("hidden", n !== t); });
+  ["input","rate","chk","list","sum","set"].forEach(function(n){ $("tab-" + n).classList.toggle("hidden", n !== t); });
   render();
   if (t === "input" && isKb()) setTimeout(function(){ $("f-hinban").focus(); }, 50);
 }
@@ -693,7 +673,6 @@ function render(){
   else if (curTab === "chk") renderChk();
   else if (curTab === "list") renderList();
   else if (curTab === "sum") renderSum();
-  else if (curTab === "trend") renderTrend();
   else if (curTab === "set") renderSet();
 }
 document.querySelectorAll("#tabs button").forEach(function(b){ b.onclick = function(){ showTab(b.dataset.tab); }; });
@@ -1254,8 +1233,32 @@ function renderRate(){
       return "<tr><td>" + esc(r.lot) + "</td><td>" + esc(r.date || "") + '</td><td class="r click" data-id="' + esc(r.id) + '" style="cursor:pointer;text-decoration:underline dotted">' + (r.seisan == null ? '<span class="tag wait">未入力</span>' : num(r.seisan)) + '</td><td class="r">' + r.furyo + '</td><td class="r muted">' + (r.app || "") + '</td><td class="r"><b>' + (r.seisan ? pct(r.furyo, r.seisan) : "―") + '</b></td><td><span class="bar rt" style="width:' + (x / mx2 * 140) + 'px"></span></td></tr>'; }).join("")
       : '<tr><td colspan="7" class="muted">ロットがありません（「全部のロットを表示」で過去も見られます）</td></tr>') : "";
   $("r-lots").querySelectorAll("td.click").forEach(function(td){ td.onclick = function(){ editSeisan(td.dataset.id); }; });
+  renderAllLots(rows, kb, mon);
 }
-["r-kubun","r-month","r-all"].forEach(function(id){ $(id).onchange = renderRate; });
+function renderAllLots(rows, kb, mon){ // 不良率一覧ページ：選んだ月度の全品番・全ロット
+  var nos = $("r-allnos").checked, srt = $("r-allsort").value;
+  var list = Object.keys(rows).map(function(k){ return rows[k]; }).filter(function(r){
+    if (r.month !== mon || r.lot === "不明") return false;
+    if (kb && kubunOf(r.hinban) !== kb) return false;
+    return nos || r.seisan;
+  });
+  var rt = function(r){ return r.seisan ? r.furyo / r.seisan : -1; };
+  list.sort(function(a, b){
+    if (srt === "rate") return rt(b) - rt(a);
+    if (srt === "lot") return a.lot < b.lot ? 1 : a.lot > b.lot ? -1 : (a.hinban < b.hinban ? -1 : 1);
+    return a.hinban < b.hinban ? -1 : a.hinban > b.hinban ? 1 : (a.lot < b.lot ? -1 : 1);
+  });
+  var s = 0, f = 0;
+  list.forEach(function(r){ if (r.seisan) { s += r.seisan; f += r.furyo; } });
+  $("r-allinfo").textContent = mon + "　" + list.length + "ロット　生産数 " + num(s) + "　不良 " + num(f) + "　不良率 " + pct(f, s) + (VIEW ? "" : "（生産数を押すと直せます）");
+  var mx = Math.max.apply(null, list.map(function(r){ return Math.max(rt(r), 0); }).concat([0.0001]));
+  $("r-alllots").innerHTML = '<tr><th>品番</th><th>鋳造日</th><th class="r">生産数</th><th class="r">不良数</th><th class="r">不良率</th><th style="min-width:140px"></th></tr>' +
+    (list.length ? list.map(function(r){ var x = Math.max(rt(r), 0);
+      return "<tr><td>" + esc(r.hinban) + "</td><td>" + esc(r.date || "") + '</td><td class="r' + (VIEW ? "" : ' click" style="cursor:pointer;text-decoration:underline dotted') + '" data-id="' + esc(r.id) + '">' + (r.seisan ? num(r.seisan) : '<span class="tag wait">未入力</span>') + '</td><td class="r">' + r.furyo + '</td><td class="r"><b>' + (r.seisan ? pct(r.furyo, r.seisan) : "―") + '</b></td><td><span class="bar rt" style="width:' + (x / mx * 140) + 'px"></span></td></tr>'; }).join("")
+      : '<tr><td colspan="6" class="muted">この月度のロットはありません</td></tr>');
+  if (!VIEW) $("r-alllots").querySelectorAll("td.click").forEach(function(td){ td.onclick = function(){ editSeisan(td.dataset.id); }; });
+}
+["r-kubun","r-month","r-all","r-allsort","r-allnos"].forEach(function(id){ $(id).onchange = renderRate; });
 
 // ---------------------------------------------------------------- 一覧・確認
 function renderList(){
@@ -1408,130 +1411,6 @@ function renderSum(){
 $("s-period").onchange = renderSum;
 $("s-kubun").onchange = renderSum;
 ["s-from", "s-to"].forEach(function(id){ $(id).addEventListener("change", renderSum); });
-
-// ---------------------------------------------------------------- 傾向分析（品番・期間で絞り込み、前の同じ長さの期間と比べる）
-var trHin = [];          // 選んだ品番（空＝全品番）
-var trQuick = "12";      // 期間の指定：数字＝直近の月度数、"1"＝今月度、"all"＝全期間、"range"＝日付で指定
-var trFrom = "", trTo = "";
-var TR_Q = {"今月度": "1", "直近3か月度": "3", "直近6か月度": "6", "直近12か月度": "12", "全期間": "all", "期間を指定": "range"};
-function addDaysStr(s, n){ var d = toDate(s); d.setDate(d.getDate() + n); return fmtD(d); }
-function daysBetween(a, b){ return Math.round((toDate(b) - toDate(a)) / 86400000) + 1; }
-function trPeriod(){ // [開始, 終了, 表示]。指定が足りないときは null
-  if (trQuick === "range") return (trFrom && trTo) ? [trFrom, trTo, trFrom + "〜" + trTo] : null;
-  if (trQuick === "all") return ["2000/01/01", "2099/12/31", "全期間"];
-  var ms = monthsBack(Number(trQuick)), r1 = monthRange(ms[ms.length - 1]), r2 = monthRange(ms[0]);
-  return [r1[0], r2[1], r1[0] + "〜" + r2[1]];
-}
-function trMatch(r){ return !trHin.length || trHin.indexOf(r.hinban) >= 0; }
-function trCollect(f, t){ // 期間内の記録と、ロット（生産数つき）
-  var recs = allRecs().filter(function(r){ return r.date >= f && r.date <= t && trMatch(r); });
-  var lots = lotRows(), L = [];
-  Object.keys(lots).forEach(function(k){ var r = lots[k]; if (r.date && r.date >= f && r.date <= t && trMatch(r)) L.push(r); });
-  return {recs: recs, lots: L};
-}
-function trHinChips(){
-  var a = activeHinban(), el = $("tr-hin");
-  var html = '<button type="button" tabindex="-1" class="chip' + (!trHin.length ? " on" : "") + '">すべて</button>';
-  html += a.list.map(function(it){ return '<button type="button" tabindex="-1" class="chip' + (trHin.indexOf(it.v) >= 0 ? " on" : "") + '">' + esc(it.v) + (it.sub ? "<small>" + esc(it.sub) + "</small>" : "") + "</button>"; }).join("");
-  el.innerHTML = html;
-  var btns = el.querySelectorAll("button");
-  btns[0].onclick = function(){ trHin = []; renderTrend(); };
-  a.list.forEach(function(it, i){ btns[i + 1].onclick = function(){
-    var p = trHin.indexOf(it.v);
-    if (p >= 0) trHin.splice(p, 1); else trHin.push(it.v);
-    renderTrend();
-  }; });
-}
-function trChart(rows){ // rows: [{m, ka, so, rate}]
-  if (!rows.length) return '<div class="muted">記録なし</div>';
-  var W = 640, H = 250, pl = 46, pr = 46, pt = 22, pb = 56;
-  var n = rows.length, step = (W - pl - pr) / n, bw = Math.max(5, step * 0.6);
-  var mxQ = Math.max.apply(null, rows.map(function(x){ return x.ka + x.so; }).concat([1]));
-  var mxR = Math.max.apply(null, rows.map(function(x){ return x.rate || 0; }).concat([0.01]));
-  var ih = H - pt - pb;
-  var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="月度ごとの不良数と素材不良率">';
-  s += '<line x1="' + pl + '" y1="' + (H - pb) + '" x2="' + (W - pr) + '" y2="' + (H - pb) + '" stroke="#999"/>';
-  s += '<text x="' + (pl - 4) + '" y="' + (pt + 4) + '" text-anchor="end">' + num(mxQ) + '</text>';
-  s += '<text x="' + (W - pr + 4) + '" y="' + (pt + 4) + '">' + (mxR * 1).toFixed(2) + '%</text>';
-  var pts = [];
-  rows.forEach(function(x, i){
-    var cx = pl + step * i + step / 2;
-    var hk = x.ka / mxQ * ih, hs = x.so / mxQ * ih, yb = H - pb;
-    if (x.ka) s += '<rect x="' + (cx - bw / 2) + '" y="' + (yb - hk) + '" width="' + bw + '" height="' + hk + '" fill="#2b5f8a"/>';
-    if (x.so) s += '<rect x="' + (cx - bw / 2) + '" y="' + (yb - hk - hs) + '" width="' + bw + '" height="' + hs + '" fill="#c98a3a"/>';
-    if (x.ka + x.so) s += '<text x="' + cx + '" y="' + (yb - hk - hs - 3) + '" text-anchor="middle">' + num(x.ka + x.so) + '</text>';
-    s += '<text transform="translate(' + cx + ',' + (H - pb + 8) + ') rotate(-45)" text-anchor="end">' + esc(x.m.replace("年", "/").replace("月度", "")) + '</text>';
-    if (x.rate != null) pts.push([cx, H - pb - x.rate / mxR * ih, x.rate]);
-  });
-  if (pts.length > 1) s += '<polyline points="' + pts.map(function(p){ return p[0] + "," + p[1]; }).join(" ") + '" fill="none" stroke="#b3541e" stroke-width="2"/>';
-  pts.forEach(function(p){ s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="3" fill="#b3541e"><title>' + p[2].toFixed(2) + '%</title></circle>'; });
-  s += '</svg>';
-  s += '<div class="muted" style="font-size:13px"><span style="color:#2b5f8a">■</span>加工面　<span style="color:#c98a3a">■</span>素材面　<span style="color:#b3541e">●</span>素材不良率（ロットの鋳造日の月度。右の目盛り）</div>';
-  return s;
-}
-function trRank(recs, prevRecs, mkeys, keyOf, head){
-  var cur = {}, prev = {}, mon = {}, tot = 0;
-  recs.forEach(function(r){ var k = keyOf(r) || "（空欄）", q = Number(r.qty || 0); cur[k] = (cur[k] || 0) + q; tot += q; var mk = k + "\t" + r.month; mon[mk] = (mon[mk] || 0) + q; });
-  (prevRecs || []).forEach(function(r){ var k = keyOf(r) || "（空欄）"; prev[k] = (prev[k] || 0) + Number(r.qty || 0); });
-  var keys = Object.keys(cur).sort(function(a, b){ return cur[b] - cur[a]; }).slice(0, 15);
-  return '<tr><th>' + head + '</th><th class="r">期間内</th><th class="r">前の期間</th><th class="r">増減</th><th class="r">割合</th><th>月度ごとの推移</th></tr>' +
-    (keys.length ? keys.map(function(k){
-      var c = cur[k], p = prev[k] || 0, ch;
-      if (!prevRecs) ch = "―";
-      else if (!p) ch = c ? "新規" : "―";
-      else { var d = (c - p) / p * 100; ch = (d > 0 ? "▲ +" : "▼ ") + Math.abs(d).toFixed(0) + "%"; }
-      var cls = ch.indexOf("▲") === 0 ? "up" : (ch.indexOf("▼") === 0 ? "down" : "");
-      var mx = Math.max.apply(null, mkeys.map(function(m){ return mon[k + "\t" + m] || 0; }).concat([1]));
-      var spark = mkeys.map(function(m){ var v = mon[k + "\t" + m] || 0; return '<i style="height:' + (v ? Math.max(2, v / mx * 22) : 0) + 'px" title="' + esc(m) + " " + v + '個"></i>'; }).join("");
-      return "<tr><td>" + esc(k) + '</td><td class="r"><b>' + num(c) + '</b></td><td class="r">' + (prevRecs ? num(p) : "―") + '</td><td class="r ' + cls + '">' + ch + '</td><td class="r">' + (tot ? (c / tot * 100).toFixed(1) + "%" : "") + '</td><td><span class="spark">' + spark + "</span></td></tr>";
-    }).join("") : '<tr><td colspan="6" class="muted">記録なし</td></tr>');
-}
-function renderTrend(){
-  var quickLabels = Object.keys(TR_Q);
-  chipBtns($("tr-quick"), quickLabels, "", function(v){ trQuick = TR_Q[v]; renderTrend(); },
-    quickLabels.filter(function(k){ return TR_Q[k] === trQuick; })[0], 0, "trq");
-  $("tr-rangebox").classList.toggle("hidden", trQuick !== "range");
-  trHinChips();
-  var P = trPeriod();
-  if (!P) {
-    $("tr-range").textContent = "開始と終了を入れて「この期間で見る」を押してください";
-    $("tr-kpis").innerHTML = ""; $("tr-chart").innerHTML = ""; $("tr-months").innerHTML = ""; $("tr-naiyo").innerHTML = ""; $("tr-bui").innerHTML = "";
-    return;
-  }
-  var f = P[0], t = P[1], days = daysBetween(f, t);
-  var hasPrev = f > "2000/01/01";
-  var pf = hasPrev ? addDaysStr(f, -days) : "", pt = hasPrev ? addDaysStr(f, -1) : "";
-  $("tr-range").textContent = "期間：" + P[2] + "（" + days + "日）　品番：" + (trHin.length ? trHin.join("、") : "全品番") + (hasPrev ? "　前の期間：" + pf + "〜" + pt : "");
-  var C = trCollect(f, t), Pv = hasPrev ? trCollect(pf, pt) : null;
-  // 月度ごとの集計（不良数は確認日の月度、生産数・素材不良率はロットの鋳造日の月度）
-  var MO = {};
-  function mo(m){ return MO[m] = MO[m] || {ka: 0, so: 0, s: 0, f: 0}; }
-  C.recs.forEach(function(r){ mo(r.month)[r.men === "加工面" ? "ka" : "so"] += Number(r.qty || 0); });
-  C.lots.forEach(function(r){ if (!r.month || !r.seisan) return; var x = mo(r.month); x.s += r.seisan; x.f += r.furyo; });
-  var mkeys = Object.keys(MO).sort();
-  var T = {ka: 0, so: 0, s: 0, f: 0};
-  mkeys.forEach(function(m){ T.ka += MO[m].ka; T.so += MO[m].so; T.s += MO[m].s; T.f += MO[m].f; });
-  var total = T.ka + T.so, prevTotal = Pv ? Pv.recs.reduce(function(a, r){ return a + Number(r.qty || 0); }, 0) : null;
-  var chg = (prevTotal === null) ? "―" : (prevTotal ? ((total - prevTotal) / prevTotal * 100) : null);
-  var chgTxt = chg === "―" ? "―" : (chg === null ? "前の期間は0個" : (chg > 0 ? "▲ +" : "▼ ") + Math.abs(chg).toFixed(0) + "%");
-  $("tr-kpis").innerHTML =
-    '<div class="kpi"><div class="l">不良数（期間内）</div><div class="v">' + num(total) + "<small> 個</small></div></div>" +
-    '<div class="kpi"><div class="l">前の期間との比</div><div class="v">' + chgTxt + (prevTotal !== null ? '<small> （前 ' + num(prevTotal) + " 個）</small>" : "") + "</div></div>" +
-    '<div class="kpi"><div class="l">素材不良率（ロット）</div><div class="v">' + pct(T.f, T.s) + "<small> " + num(T.f) + "／" + num(T.s) + "</small></div></div>" +
-    '<div class="kpi"><div class="l">加工面／素材面</div><div class="v">' + (total ? Math.round(T.ka / total * 100) : 0) + "<small>%／" + (total ? Math.round(T.so / total * 100) : 0) + "%</small></div></div>";
-  var rows = mkeys.map(function(m){ var x = MO[m]; return {m: m, ka: x.ka, so: x.so, rate: x.s ? x.f / x.s * 100 : null, s: x.s, f: x.f}; });
-  $("tr-chart").innerHTML = trChart(rows);
-  $("tr-months").innerHTML = '<tr><th>月度</th><th class="r">不良数</th><th class="r">加工面</th><th class="r">素材面</th><th class="r">生産数</th><th class="r">素材不良率</th></tr>' +
-    (rows.length ? rows.map(function(x){ return "<tr><td>" + esc(x.m) + '</td><td class="r"><b>' + num(x.ka + x.so) + '</b></td><td class="r">' + num(x.ka) + '</td><td class="r">' + num(x.so) + '</td><td class="r">' + (x.s ? num(x.s) : "") + '</td><td class="r">' + (x.s ? pct(x.f, x.s) : "") + "</td></tr>"; }).join("") : '<tr><td colspan="6" class="muted">記録なし</td></tr>');
-  $("tr-naiyo").innerHTML = trRank(C.recs, Pv ? Pv.recs : null, mkeys, function(r){ return r.naiyo; }, "不良内容");
-  $("tr-bui").innerHTML = trRank(C.recs, Pv ? Pv.recs : null, mkeys, function(r){ return r.bui; }, "部位");
-}
-$("tr-apply").onclick = function(){
-  var f = parseDate($("tr-from").value), t = parseDate($("tr-to").value);
-  if (!f || !t) { toast("開始と終了を日付で入れてください（例 2026/04/21）"); return; }
-  if (f > t) { var x = f; f = t; t = x; }
-  trFrom = f; trTo = t; trQuick = "range"; renderTrend();
-};
 
 // ---------------------------------------------------------------- 設定
 function renderSet(){
@@ -1888,7 +1767,7 @@ var KUBUN_K = ["鋳造課：見逃し品", "加工課：過剰検査によるOK�
 // 2026年10月の紙の記録（はじめて開いたときに1回だけ入れる。IDが決まっているので何台で入れても1件になる）
 var CHK_SEED = [{"id":"k2610c01","kubun":"鋳造課：見逃し品","date":"2026/10/01","hinban":"RD2287B-H","qty":1,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c02","kubun":"鋳造課：見逃し品","date":"2026/10/01","hinban":"RD2287B-H","qty":1,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c03","kubun":"鋳造課：見逃し品","date":"2026/10/01","hinban":"RD2364A-H","qty":7,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c04","kubun":"鋳造課：見逃し品","date":"2026/10/01","hinban":"RD2287B-H","qty":7,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c05","kubun":"鋳造課：見逃し品","date":"2026/10/02","hinban":"RD2364A-H","qty":0,"many":true,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c06","kubun":"鋳造課：見逃し品","date":"2026/10/02","hinban":"RD2364A-H","qty":1,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c07","kubun":"鋳造課：見逃し品","date":"2026/10/05","hinban":"RD2287B-H","qty":0,"many":true,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c08","kubun":"鋳造課：見逃し品","date":"2026/10/05","hinban":"RD2287B-H","qty":2,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c09","kubun":"鋳造課：見逃し品","date":"2026/10/05","hinban":"RD2287B-H","qty":7,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c10","kubun":"鋳造課：見逃し品","date":"2026/10/06","hinban":"RD2287B-H","qty":9,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c11","kubun":"鋳造課：見逃し品","date":"2026/10/07","hinban":"RD2364A-H","qty":0,"many":true,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c12","kubun":"鋳造課：見逃し品","date":"2026/10/08","hinban":"RD2287B-H","qty":3,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c13","kubun":"鋳造課：見逃し品","date":"2026/10/08","hinban":"RD2364A-H","qty":0,"many":true,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c14","kubun":"鋳造課：見逃し品","date":"2026/10/09","hinban":"RD2364A-H","qty":1,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c15","kubun":"鋳造課：見逃し品","date":"2026/10/09","hinban":"RD2287B-H","qty":1,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c16","kubun":"鋳造課：見逃し品","date":"2026/10/12","hinban":"RD2287B-H","qty":0,"many":true,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c17","kubun":"鋳造課：見逃し品","date":"2026/10/13","hinban":"RD2287B-H","qty":8,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c18","kubun":"鋳造課：見逃し品","date":"2026/10/13","hinban":"RD2364A-H","qty":0,"many":true,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c19","kubun":"鋳造課：見逃し品","date":"2026/10/14","hinban":"RD2287B-H","qty":9,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c20","kubun":"鋳造課：見逃し品","date":"2026/10/14","hinban":"RD2364A-H","qty":0,"many":true,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c21","kubun":"鋳造課：見逃し品","date":"2026/10/15","hinban":"RD2364A-H","qty":7,"many":false,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610c22","kubun":"鋳造課：見逃し品","date":"2026/10/15","hinban":"RD2364A-H","qty":0,"many":true,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610c23","kubun":"鋳造課：見逃し品","date":"2026/10/16","hinban":"RD2287B-H","qty":4,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c24","kubun":"鋳造課：見逃し品","date":"2026/10/16","hinban":"RD2364A-H","qty":0,"many":true,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c25","kubun":"鋳造課：見逃し品","date":"2026/10/19","hinban":"RD2287B-H","qty":1,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c26","kubun":"鋳造課：見逃し品","date":"2026/10/19","hinban":"RD2364A-H","qty":0,"many":true,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c27","kubun":"鋳造課：見逃し品","date":"2026/10/19","hinban":"RD2287B-H","qty":6,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c28","kubun":"鋳造課：見逃し品","date":"2026/10/20","hinban":"RD2287B-H","qty":0,"many":true,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610c29","kubun":"鋳造課：見逃し品","date":"2026/10/20","hinban":"RD2287B-H","qty":6,"many":false,"worker":"ウラン","kyoiku":true,"biko":""},{"id":"k2610c30","kubun":"鋳造課：見逃し品","date":"2026/10/21","hinban":"RD2364A-H","qty":0,"many":true,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610c31","kubun":"鋳造課：見逃し品","date":"2026/10/21","hinban":"RD2287B-H","qty":9,"many":false,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610c32","kubun":"鋳造課：見逃し品","date":"2026/10/22","hinban":"RD2364A-H","qty":0,"many":true,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610c33","kubun":"鋳造課：見逃し品","date":"2026/10/22","hinban":"RD2287B-H","qty":2,"many":false,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610c34","kubun":"鋳造課：見逃し品","date":"2026/10/26","hinban":"RD2287B-H","qty":5,"many":false,"worker":"フェル","kyoiku":true,"biko":"記入日 10/23〜26"},{"id":"k2610c35","kubun":"鋳造課：見逃し品","date":"2026/10/26","hinban":"RD2364A-H","qty":0,"many":true,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610k01","kubun":"加工課：過剰検査によるOK品","date":"2026/10/01","hinban":"RD2287B-H","qty":1,"many":false,"worker":"ウィスヌ","kyoiku":true,"biko":""},{"id":"k2610k02","kubun":"加工課：過剰検査によるOK品","date":"2026/10/02","hinban":"RD2245B-R","qty":2,"many":false,"worker":"トリヴァ","kyoiku":true,"biko":""},{"id":"k2610k03","kubun":"加工課：過剰検査によるOK品","date":"2026/10/02","hinban":"RD2364A-H","qty":1,"many":false,"worker":"ディア","kyoiku":true,"biko":""},{"id":"k2610k04","kubun":"加工課：過剰検査によるOK品","date":"2026/10/05","hinban":"VA4","qty":1,"many":false,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610k05","kubun":"加工課：過剰検査によるOK品","date":"2026/10/05","hinban":"RD2364A-H","qty":1,"many":false,"worker":"ミカ","kyoiku":true,"biko":""},{"id":"k2610k06","kubun":"加工課：過剰検査によるOK品","date":"2026/10/05","hinban":"RD2364A-R","qty":1,"many":false,"worker":"プトラ","kyoiku":true,"biko":""},{"id":"k2610k07","kubun":"加工課：過剰検査によるOK品","date":"2026/10/06","hinban":"RD2245B-R","qty":1,"many":false,"worker":"トリヴァ","kyoiku":true,"biko":""},{"id":"k2610k08","kubun":"加工課：過剰検査によるOK品","date":"2026/10/07","hinban":"VA4","qty":1,"many":false,"worker":"フェル","kyoiku":true,"biko":""},{"id":"k2610k09","kubun":"加工課：過剰検査によるOK品","date":"2026/10/07","hinban":"RD2379B-R","qty":1,"many":false,"worker":"プトラ","kyoiku":true,"biko":""},{"id":"k2610k10","kubun":"加工課：過剰検査によるOK品","date":"2026/10/08","hinban":"RD4029A-R1","qty":4,"many":false,"worker":"プトラ","kyoiku":false,"biko":""},{"id":"k2610k11","kubun":"加工課：過剰検査によるOK品","date":"2026/10/08","hinban":"RD2245B-R","qty":2,"many":false,"worker":"トリヴァ","kyoiku":true,"biko":""},{"id":"k2610k12","kubun":"加工課：過剰検査によるOK品","date":"2026/10/08","hinban":"RD2364A-H","qty":1,"many":false,"worker":"ディア","kyoiku":true,"biko":""},{"id":"k2610k13","kubun":"加工課：過剰検査によるOK品","date":"2026/10/09","hinban":"RD2364A-R","qty":2,"many":false,"worker":"ヘリー","kyoiku":true,"biko":""},{"id":"k2610k14","kubun":"加工課：過剰検査によるOK品","date":"2026/10/09","hinban":"RD2364A-H","qty":1,"many":false,"worker":"ディア","kyoiku":true,"biko":""},{"id":"k2610k15","kubun":"加工課：過剰検査によるOK品","date":"2026/10/15","hinban":"RD2364A-H","qty":1,"many":false,"worker":"ディア","kyoiku":true,"biko":""},{"id":"k2610k16","kubun":"加工課：過剰検査によるOK品","date":"2026/10/15","hinban":"","qty":1,"many":false,"worker":"ミカ","kyoiku":true,"biko":""},{"id":"k2610k17","kubun":"加工課：過剰検査によるOK品","date":"2026/10/20","hinban":"RD2364A-H","qty":2,"many":false,"worker":"ディア","kyoiku":true,"biko":""},{"id":"k2610k18","kubun":"加工課：過剰検査によるOK品","date":"2026/10/21","hinban":"RD2364A-H","qty":1,"many":false,"worker":"ミカ","kyoiku":true,"biko":""},{"id":"k2610k19","kubun":"加工課：過剰検査によるOK品","date":"2026/10/21","hinban":"RD2364A-R","qty":1,"many":false,"worker":"ヘリー","kyoiku":true,"biko":""},{"id":"k2610k20","kubun":"加工課：過剰検査によるOK品","date":"2026/10/22","hinban":"RD2364A-H","qty":1,"many":false,"worker":"ヘリー","kyoiku":true,"biko":""}];
 function seedChks(){
-  if (DB.chkSeeded) return;
+  if (DB.chkSeeded || VIEW) return; // 閲覧用・不良率一覧ではサーバーから受け取るだけ
   CHK_SEED.forEach(function(k){
     if (DB.chks[k.id]) return;
     DB.chks[k.id] = Object.assign({}, k, {user: "紙から", createdAt: "2026-10-27T00:00:00.000Z", updatedAt: "2026-10-27T00:00:00.000Z", deleted: false});
@@ -2077,6 +1956,13 @@ idbOpen().then(function(){ return idbGet("db"); }).then(function(saved){
     document.querySelectorAll(".noview").forEach(function(el){ el.classList.add("hidden"); });
     $("viewbanner").classList.remove("hidden");
     $("viewLink").classList.add("hidden");
+    $("ritsuLink").classList.add("hidden");
+  }
+  if (RITSU) {
+    $("tabs").classList.add("hidden");
+    document.querySelector(".htitle").textContent = "加工畑 素材不良率一覧";
+    document.title = "加工畑 素材不良率一覧";
+    $("viewbanner").textContent = "見るだけのページです。生産数は造型日報から毎日自動で入ります（開いている間は1分ごとに最新に更新）";
   }
   $("loading").classList.add("hidden"); $("main").classList.remove("hidden");
   applyKeyboardMode();
